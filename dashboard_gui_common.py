@@ -177,9 +177,10 @@ COMMON_CSS = r"""
   #log, .log-box { background: var(--log-bg); color: var(--log-fg); font-family: monospace; font-size: 12px;
     height: 220px; overflow-y: auto; padding: 10px; white-space: pre-wrap; border-radius: 10px; }
   .warn { color: #f1c40f; } .error { color: #e74c3c; } .debug { color: #7f8c8d; }
-  progress { width: 100%; height: 1.8em; border-radius: 999px; overflow: hidden; border: none; }
+  progress { display: block; width: 100%; height: 6px; margin: 10px 0 16px; border-radius: 999px;
+    overflow: hidden; border: none; appearance: none; -webkit-appearance: none; background: var(--btn-hover-bg); }
   progress::-webkit-progress-bar { background: var(--btn-hover-bg); border-radius: 999px; }
-  progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width 0.2s; }
+  progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width 0.3s ease; }
   progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
   .row { margin: 8px 0; }
   hr { border: none; border-top: 1px solid var(--fieldset-border); margin: 14px 0; }
@@ -698,7 +699,7 @@ function openScheduleModal() {
       <div class="row"><label>Τύπος</label><select id="sm_type" onchange="_smUpdateVisibility()">${typeOptions}</select></div>
       <div class="row" id="sm_day_row"><label>Ημέρα</label><select id="sm_day">${dayOptions}</select></div>
       <div class="row" id="sm_days_row"><label>Μέρες</label><span>${Object.keys(SCHEDULE_WEEKDAY_LABELS).map(d =>
-        `<label style="display:inline-flex;align-items:center;gap:3px;margin-right:8px;min-width:0"><input type="checkbox" class="sm_dayck" value="${d}" ${(sched.days || []).includes(d) ? 'checked' : ''} style="width:auto"> ${SCHEDULE_WEEKDAY_LABELS[d].slice(0, 3)}</label>`).join('')}</span></div>
+        `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px"><label class="switch"><input type="checkbox" class="sm_dayck" value="${d}" ${(sched.days || []).includes(d) ? 'checked' : ''}><span class="slider"></span></label>${SCHEDULE_WEEKDAY_LABELS[d].slice(0, 3)}</span>`).join('')}</span></div>
       <div class="row" id="sm_date_row"><label>Ημερομηνία</label><input type="date" id="sm_date" value="${sched.date || ''}" style="width:160px"></div>
       <div class="row"><label>Ώρα</label><input type="time" id="sm_time" value="${sched.time || '09:00'}"></div>
       <div class="row" id="sm_hol_row"><label>Αργίες</label><label class="switch"><input type="checkbox" id="sm_skip_hol" ${sched.skip_holidays ? 'checked' : ''}><span class="slider"></span></label><span style="margin-left:8px;font-size:12px" title="Αν η μέρα είναι επίσημη αργία (Πάσχα, 25η Μαρτίου, 28η Οκτωβρίου κ.λπ.) το app δεν τρέχει και η εκτέλεση παραλείπεται.">Να μην τρέχει τις αργίες</span></div>
