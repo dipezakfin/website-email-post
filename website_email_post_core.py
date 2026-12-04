@@ -74,7 +74,7 @@ def load_dotenv_files() -> None:
     from dotenv import load_dotenv
     for candidate in [APP_DIR / '.env', Path.cwd() / '.env', (APP_DIR / '..' / '..' / '.env').resolve()]:
         if candidate.exists():
-            load_dotenv(candidate, encoding='utf-8', override=True)
+            load_dotenv(candidate, encoding='utf-8', override=True, interpolate=False)
             return
 
 
