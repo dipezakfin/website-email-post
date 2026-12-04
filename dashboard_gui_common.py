@@ -174,7 +174,7 @@ COMMON_CSS = r"""
   th { background: var(--table-head-bg); }
   tr:last-child td { border-bottom: none; }
   tr:hover td { background: var(--table-row-hover); }
-  #log, .log-box { background: var(--log-bg); color: var(--log-fg); font-family: monospace; font-size: 12px;
+  #log, .log-box, [id$="_log"] { background: var(--log-bg); color: var(--log-fg); font-family: monospace; font-size: 12px;
     height: 220px; overflow-y: auto; padding: 10px; white-space: pre-wrap; border-radius: 10px; }
   .warn { color: #f1c40f; } .error { color: #e74c3c; } .debug { color: #7f8c8d; }
   progress { display: block; width: 100%; height: 6px; margin: 10px 0 16px; border-radius: 999px;
@@ -909,6 +909,40 @@ def _dashboard_root(app_dir: Path) -> Path:
     """apps/<app>/ -> dashboard root (δύο φακέλους πάνω), ίδια σύμβαση με το
     .env lookup του κάθε core.py (APP_DIR / '..' / '..')."""
     return (app_dir / '..' / '..').resolve()
+
+
+def save_env_values(env_file, values: dict) -> None:
+    """Γράφει πολλά KEY=value στο .env με ΜΙΑ εγγραφή επί τόπου (όχι os.replace όπως το
+    dotenv.set_key, που στα Windows πετά "Access is denied" όταν antivirus/indexer/editor
+    κρατά στιγμιαία το αρχείο) και με retry. Κρατά comments/σειρά· τα νέα keys μπαίνουν στο τέλος."""
+    env_file = Path(env_file)
+    text = env_file.read_text(encoding='utf-8') if env_file.exists() else ''
+    nl = '\r\n' if '\r\n' in text else '\n'
+    lines = text.splitlines()
+    pending = {k: str(v) for k, v in values.items()}
+    for i, line in enumerate(lines):
+        m = re.match(r'^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=', line)
+        if m and m.group(1) in pending:
+            v = pending.pop(m.group(1))
+            lines[i] = f"{m.group(1)}='{v}'" if "'" not in v else f'{m.group(1)}="{v}"'
+    for k, v in pending.items():
+        lines.append(f"{k}='{v}'" if "'" not in v else f'{k}="{v}"')
+    out = nl.join(lines) + nl
+    for attempt in range(6):
+        try:
+            with open(env_file, 'w', encoding='utf-8', newline='') as f:
+                f.write(out)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.4)
+
+
+def set_key(env_file, key, value, *_args, **_kwargs):
+    """Drop-in για dotenv.set_key (ίδια υπογραφή χρήσης) χωρίς os.replace — βλ. save_env_values."""
+    save_env_values(env_file, {key: value})
+    return True, key, str(value)
 
 
 def resolve_settings_env_file(app_dir: Path) -> Path:

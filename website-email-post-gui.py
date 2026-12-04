@@ -102,7 +102,7 @@ def _api_config_set(req):
 
 
 def _api_settings_save_env(_req):
-    from dotenv import set_key
+    from dashboard_gui_common import set_key
     body = _json_body()
     candidates = [APP_DIR / '.env', (APP_DIR / '..' / '..' / '.env').resolve()]
     env_file = next((p for p in candidates if p.exists()), None)
