@@ -25,7 +25,8 @@
   ],
   "systems": [
     "email",
-    "telegram"
+    "telegram",
+    "joomla"
   ],
   "data": {
     "postgres_tables": [],
@@ -34,7 +35,7 @@
   },
   "deploy": {},
   "backup": {},
-  "notes": "ACTIVITIES: αποστολείς WEBSITE_POST_ACTIVITIES_SENDERS ή hashtag #δρασεις → κατηγορία WEBSITE_POST_ACTIVITIES_CATEGORY_ID (13), labels από API ?r=labels. Εβδομαδιαίο mail προς όλα τα σχολεία: dipe-site/app/subs.php (weekly_run).",
+  "notes": "ACTIVITIES: αποστολείς WEBSITE_POST_ACTIVITIES_SENDERS ή hashtag #δρασεις → κατηγορία WEBSITE_POST_ACTIVITIES_CATEGORY_ID (13), labels από API ?r=labels. Εβδομαδιαίο mail προς όλα τα σχολεία: dipe-site/app/subs.php (weekly_run). Φάκελος: apps/webapps/website-email-post (δικό του repo). Το API του dipe-site είναι συμβατό με Joomla (γι’ αυτό τα joomla_* στον κώδικα).",
   "reviewed": true,
   "ignore_deps": []
 }
