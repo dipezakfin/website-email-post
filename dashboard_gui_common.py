@@ -174,7 +174,7 @@ COMMON_CSS = r"""
   th { background: var(--table-head-bg); }
   tr:last-child td { border-bottom: none; }
   tr:hover td { background: var(--table-row-hover); }
-  #log, .log-box, [id$="_log"] { background: var(--log-bg); color: var(--log-fg); font-family: monospace; font-size: 12px;
+  #log, .log-box, [id$="_log"]:not(button) { background: var(--log-bg); color: var(--log-fg); font-family: monospace; font-size: 12px;
     height: 220px; overflow-y: auto; padding: 10px; white-space: pre-wrap; border-radius: 10px; }
   .warn { color: #f1c40f; } .error { color: #e74c3c; } .debug { color: #7f8c8d; }
   progress { display: block; width: 100%; height: 6px; margin: 10px 0 16px; border-radius: 999px;
