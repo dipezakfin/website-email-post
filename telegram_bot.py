@@ -21,6 +21,7 @@ hide its existence).
 
 import os
 import sys
+import time
 
 import requests
 
@@ -41,9 +42,17 @@ HELP_TEXT = (
 
 
 def tg(method, **params):
-    resp = requests.post(f'{API_BASE}/{method}', json=params, timeout=30)
-    resp.raise_for_status()
-    return resp.json()
+    # Το Telegram κάνει περιστασιακά connection reset από τους runners του GitHub·
+    # επανάληψη με μικρή αναμονή πριν αποτύχει το run.
+    for attempt in range(1, 4):
+        try:
+            resp = requests.post(f'{API_BASE}/{method}', json=params, timeout=30)
+            resp.raise_for_status()
+            return resp.json()
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 3:
+                raise
+            time.sleep(2 * attempt)
 
 
 def send_message(chat_id, text, reply_markup=None):
@@ -185,7 +194,12 @@ def main() -> int:
     core.load_dotenv_files()
     config = core.load_config()
 
-    updates = tg('getUpdates', timeout=0).get('result', [])
+    try:
+        updates = tg('getUpdates', timeout=0).get('result', [])
+    except (requests.ConnectionError, requests.Timeout) as e:
+        # Προσωρινό πρόβλημα δικτύου: το επόμενο run (σε 5') ξαναδοκιμάζει.
+        print(f'Telegram unreachable, skipping this run: {e}', file=sys.stderr)
+        return 0
     if not updates:
         print('No new Telegram updates.')
         return 0
