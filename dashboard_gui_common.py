@@ -7,7 +7,7 @@ dashboard_gui_common.py
 παραμένει self-contained, χωρίς cross-folder imports μέσω sys.path).
 
 Παρέχει το ΚΟΙΝΟ οπτικό/λειτουργικό στρώμα που χτίστηκε αρχικά για το
-email-sender: dark mode (CSS variables + toggle, localStorage), μοντέρνο
+utl-email-sender: dark mode (CSS variables + toggle, localStorage), μοντέρνο
 styling (στρογγυλεμένα fieldsets/inputs/buttons, toggle switches, πίνακες),
 confirm modal, loading-state σε κουμπιά, rich text editor (contenteditable,
 χωρίς CDN), native Windows file/folder browse dialog, "Επεξεργασία" αρχείου
@@ -226,7 +226,7 @@ def render_head(theme_key: str) -> str:
     media queries δεν ενεργοποιούνται ΠΟΤΕ, ανεξάρτητα από το πραγματικό
     μέγεθος της οθόνης) + το inline <script> που θέτει data-theme νωρίς
     (ώστε να μην τρεμοπαίξει λάθος θέμα). theme_key: μοναδικό localStorage
-    key ανά app (π.χ. 'email-sender-theme')."""
+    key ανά app (π.χ. 'utl-email-sender-theme')."""
     return f"""<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
 <script>
@@ -1008,7 +1008,7 @@ def load_version_info(app_dir: Path) -> dict:
     copyright.html), αλλιώς δεν θα ήξερε καν ο εαυτός του ποια έκδοση είναι.
     Σε dev mode διαβάζεται κανονικά από το app folder (εδώ ΕΠΙΤΡΕΠΕΤΑΙ να
     διαφέρει ανά app — το version.json ανεβαίνει χειροκίνητα από τον
-    διαχειριστή μέσω του app-publisher, όχι κάτι που αλλάζει ο παραλήπτης)."""
+    διαχειριστή μέσω του utl-app-publisher, όχι κάτι που αλλάζει ο παραλήπτης)."""
     import sys
     candidates = []
     meipass = getattr(sys, '_MEIPASS', None)
@@ -1201,7 +1201,7 @@ class JobManager:
     """Τυλίγει οποιαδήποτε callable(logger, control, progress_cb, ...) -> dict
     σε background thread με start/status/pause/resume/stop/progress.
     Αντικαθιστά το bespoke _JOBS/_run_send_job/_start_send_job pattern που
-    χτίστηκε αρχικά ειδικά για το email-sender — τώρα επαναχρησιμοποιήσιμο
+    χτίστηκε αρχικά ειδικά για το utl-email-sender — τώρα επαναχρησιμοποιήσιμο
     από οποιαδήποτε app."""
 
     def __init__(self, app_name: str):
