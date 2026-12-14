@@ -522,7 +522,7 @@ window.addEventListener('beforeunload', (e) => {{
 window.addEventListener('pagehide', () => {{
   navigator.sendBeacon('api/shutdown');
 }});
-''' if shutdown_on_close else ''}"""
+''' if shutdown_on_close else ''}{EPROTO_JS}"""
 
 
 # ---------------------------------------------------------------------------
@@ -614,6 +614,92 @@ class AppScheduler:
             pass
         return True, msg
 
+
+EPROTO_JS = r'''
+// --- Αριθμός πρωτοκόλλου από το e-protocol (κοινό για όλες τις εφαρμογές) ---
+// Βάλε σε ένα πεδίο  data-ep="out"  (εξερχόμενο) ή  data-ep="in"  (εισερχόμενο)  και εμφανίζεται κουμπί «e-protocol»:
+// προτείνει τον επόμενο αριθμό, ο χρήστης επιβεβαιώνει και ο αριθμός ΚΑΤΑΧΩΡΕΙΤΑΙ στο βιβλίο· μετά συμπληρώνεται το πεδίο.
+// Προαιρετικά:  data-ep-date="<id πεδίου ημερομηνίας>"  data-ep-subject="κείμενο ή #id πεδίου"  data-ep-corr="κείμενο ή #id πεδίου"
+//               data-ep-fmt="n" (προεπιλογή) ή "n/y"   data-ep-folder="όνομα φακέλου"   data-ep-ref="σταθερό κλειδί (ιδιοδύναμο)"
+// Οι κλήσεις περνούν από τον server της εφαρμογής (/api/eproto/*, EP_URL + EP_INGEST_TOKEN από το .env), όχι από τον browser.
+(function () {
+  function val(spec) {
+    if (!spec) return '';
+    if (spec.charAt(0) === '#') { const el = document.getElementById(spec.slice(1)); return el ? (el.value || el.textContent || '').trim() : ''; }
+    return spec;
+  }
+  function post(ep, body) {
+    return fetch('api/eproto/' + ep, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
+  }
+  function isoToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function toIso(v) { v = (v || '').trim(); const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+  function fmtDmy(iso) { const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : iso; }
+
+  function openEp(input) {
+    const dir = input.getAttribute('data-ep') === 'in' ? 'in' : 'out';
+    const dateEl = input.getAttribute('data-ep-date') ? document.getElementById(input.getAttribute('data-ep-date')) : null;
+    const ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.style.zIndex = 2100;
+    const box = document.createElement('div'); box.className = 'modal-box'; box.style.position = 'relative';
+    box.innerHTML = '<button type="button" class="ep-x" aria-label="Κλείσιμο" style="position:absolute;top:8px;right:10px;border:0;background:transparent;font-size:20px;cursor:pointer;color:inherit">✕</button>'
+      + '<h3>Αριθμός πρωτοκόλλου (e-protocol — ' + (dir === 'in' ? 'εισερχόμενο' : 'εξερχόμενο') + ')</h3>'
+      + '<label style="display:block;margin:8px 0 2px">Ημερομηνία</label><input type="date" class="ep-day" style="width:100%">'
+      + '<label style="display:block;margin:8px 0 2px">Θέμα</label><input type="text" class="ep-subject" maxlength="300" style="width:100%">'
+      + '<label style="display:block;margin:8px 0 2px">' + (dir === 'in' ? 'Αποστολέας' : 'Παραλήπτης') + '</label><input type="text" class="ep-corr" maxlength="200" style="width:100%">'
+      + (dir === 'in' ? '<label style="display:block;margin:8px 0 2px">Email αποστολέα (προαιρετικό — θα σταλεί απάντηση «πρωτοκολλήθηκε»)</label><input type="email" class="ep-ack" maxlength="200" style="width:100%">' : '')
+      + '<p style="margin:12px 0 4px"><b>Προτεινόμενος αριθμός:</b> <span class="ep-n">…</span></p>'
+      + '<p class="ep-msg" style="margin:0 0 10px;min-height:1.2em"></p>'
+      + '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="ep-cancel">Ακύρωση</button><button type="button" class="primary ep-ok" disabled>Επιβεβαίωση και καταχώριση στο e-protocol</button></div>';
+    ov.appendChild(box); document.body.appendChild(ov);
+    const q = c => box.querySelector(c);
+    const day = q('.ep-day'), subj = q('.ep-subject'), corr = q('.ep-corr'), ok = q('.ep-ok'), msg = q('.ep-msg'), nEl = q('.ep-n');
+    day.value = (dateEl && toIso(dateEl.value)) || isoToday();
+    subj.value = val(input.getAttribute('data-ep-subject'));
+    corr.value = val(input.getAttribute('data-ep-corr'));
+    let sug = null;
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
+    document.addEventListener('keydown', onKey, true);
+    ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+    q('.ep-x').onclick = close; q('.ep-cancel').onclick = close;
+    function suggest() {
+      ok.disabled = true; sug = null; nEl.textContent = '…'; msg.textContent = '';
+      post('suggest', {dir: dir, day: day.value}).then(r => {
+        if (!r.ok) { nEl.textContent = '—'; msg.textContent = '✗ ' + (r.error || 'Αποτυχία επικοινωνίας με το e-protocol'); return; }
+        sug = r; nEl.textContent = r.number + '/' + r.year + (r.day !== day.value ? ' (ημερομηνία ' + fmtDmy(r.day) + ')' : ''); ok.disabled = false;
+      }).catch(() => { msg.textContent = '✗ Αποτυχία επικοινωνίας'; });
+    }
+    day.addEventListener('change', suggest); suggest();
+    ok.onclick = () => {
+      if (!sug) return;
+      if (!subj.value.trim() || !corr.value.trim()) { msg.textContent = '✗ Συμπληρώστε θέμα και ' + (dir === 'in' ? 'αποστολέα' : 'παραλήπτη') + '.'; return; }
+      ok.disabled = true; msg.textContent = '⏳ Καταχώριση…';
+      if (!input.dataset.epRef) input.dataset.epRef = input.getAttribute('data-ep-ref') || ('gui-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      post('register', {dir: dir, number: sug.number, day: sug.day, subject: subj.value.trim(), correspondent: corr.value.trim(), ref: input.dataset.epRef,
+                        folder: input.getAttribute('data-ep-folder') || '', ack_email: q('.ep-ack') ? q('.ep-ack').value.trim() : ''}).then(r => {
+        if (!r.ok) { msg.textContent = '✗ ' + (r.error || 'Η καταχώριση απέτυχε') + (r.next ? ' (επόμενος αριθμός ' + r.next + ')' : ''); ok.disabled = false; if (r.next) suggest(); return; }
+        if (!input.getAttribute('data-ep-ref')) delete input.dataset.epRef;   // επόμενη χρήση = νέο έγγραφο = νέο κλειδί
+        const fmt = input.getAttribute('data-ep-fmt') || 'n';
+        input.value = fmt === 'n/y' ? r.number + '/' + r.year : String(r.number);
+        input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
+        if (dateEl) { dateEl.value = dateEl.type === 'date' ? sug.day : fmtDmy(sug.day); dateEl.dispatchEvent(new Event('input', {bubbles: true})); dateEl.dispatchEvent(new Event('change', {bubbles: true})); }
+        close();
+      }).catch(() => { msg.textContent = '✗ Αποτυχία επικοινωνίας'; ok.disabled = false; });
+    };
+    subj.focus();
+  }
+  function attach() {
+    document.querySelectorAll('input[data-ep]:not([data-ep-init])').forEach(inp => {
+      inp.setAttribute('data-ep-init', '1');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip-btn ep-btn'; b.textContent = 'e-protocol';
+      b.title = 'Λήψη αριθμού πρωτοκόλλου από το e-protocol (προτείνεται και επιβεβαιώνετε)';
+      b.addEventListener('click', () => openEp(inp));
+      inp.insertAdjacentElement('afterend', b);
+    });
+  }
+  const start = () => { attach(); new MutationObserver(attach).observe(document.body, {childList: true, subtree: true}); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+'''
 
 HEADER_ACTIONS_HTML = (
     '<div class="header-actions">'
@@ -798,6 +884,49 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
             _graceful_exit()
         else:
             os._exit(0)
+
+    # --- e-protocol: αριθμός πρωτοκόλλου για κάθε εφαρμογή (EP_URL, EP_INGEST_TOKEN στο .env). Δες EPROTO_JS (data-ep) ---
+    def _ep_post(direction: str, payload: dict) -> dict:
+        import json
+        import urllib.error
+        import urllib.request
+        base = (os.environ.get('EP_URL') or 'https://dipe.zak.sch.gr/webapps/e-protocol').rstrip('/')
+        token = os.environ.get('EP_INGEST_TOKEN') or ''
+        if not token:
+            return {'ok': False, 'error': 'Λείπει το EP_INGEST_TOKEN από το .env'}
+        req = urllib.request.Request(base + ('/api/incoming.php' if direction == 'in' else '/api/outgoing.php'),
+                                     data=json.dumps(payload).encode('utf-8'), method='POST',
+                                     headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read().decode('utf-8'))
+            except Exception:
+                return {'ok': False, 'error': f'e-protocol: HTTP {e.code}'}
+        except Exception as e:
+            return {'ok': False, 'error': f'Αδυναμία επικοινωνίας με το e-protocol: {e}'}
+
+    @flask_app.route('/api/eproto/suggest', methods=['POST'])
+    def _eproto_suggest():
+        b = request.get_json(force=True, silent=True) or {}
+        return jsonify(_ep_post('in' if b.get('dir') == 'in' else 'out', {'action': 'suggest', 'day': str(b.get('day') or '')}))
+
+    @flask_app.route('/api/eproto/register', methods=['POST'])
+    def _eproto_register():
+        b = request.get_json(force=True, silent=True) or {}
+        direction = 'in' if b.get('dir') == 'in' else 'out'
+        try:
+            number = int(b.get('number') or 0)
+        except (TypeError, ValueError):
+            number = 0
+        payload = {'action': 'register', 'number': number, 'day': str(b.get('day') or ''), 'subject': str(b.get('subject') or ''),
+                   'correspondent': str(b.get('correspondent') or ''), 'ref': f"{app_dir.name}#{str(b.get('ref') or '')}"[:80],
+                   'folder': str(b.get('folder') or ''), 'source': app_dir.name}
+        if direction == 'in' and b.get('ack_email'):
+            payload['ack_email'] = str(b.get('ack_email'))
+        return jsonify(_ep_post(direction, payload))
 
     @flask_app.route('/api/shutdown', methods=['POST'])
     def _shutdown():
