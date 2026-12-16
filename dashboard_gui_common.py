@@ -341,6 +341,110 @@ function copyTextToClipboard(text, btn) {{
   }}
 }}
 
+// --- modal_x.js (master: apps/_shared/modal_x.js): μαύρο ✕ πάνω δεξιά + Esc σε ΟΛΑ τα modals ---
+/* modal_x.js — κοινό για ΟΛΑ τα modals (dashboard apps + webapps):
+   1) μαύρο κουμπί ✕ χωρίς φόντο πάνω δεξιά μέσα στο modal (αν δεν υπάρχει ήδη)
+   2) κλείσιμο με Esc (το πάνω-πάνω ανοιχτό modal)
+   Δουλεύει σε .modal-overlay>.modal-box, .modal>.box, <dialog>. Master αντίγραφο:
+   dashboard/_shared/modal_x.js — τα αντίγραφα στα webapps/dashboard_gui_common.py παράγονται από εδώ. */
+(function () {{
+  if (window.__modalX) return; window.__modalX = true;
+  var BOX = '.modal-box, .modal > .box, dialog';
+  var HAS_X = '.modal-x, .x, .qx, .ep-x, [aria-label="Κλείσιμο"], [aria-label="Close"], [data-modal-close]';
+  var css = '.modal-x{{position:absolute;top:6px;right:8px;z-index:5;border:0!important;background:none!important;box-shadow:none!important;'
+    + 'color:#000!important;font:400 24px/1 Arial,sans-serif;padding:4px 8px!important;margin:0!important;width:auto!important;cursor:pointer;opacity:.8}}'
+    + '.modal-x:hover{{opacity:1}}.modal-x.on-dark{{color:#fff!important}}'
+    + '.modal-box,.modal > .box,dialog{{position:relative}}dialog{{position:fixed}}'
+    + '.modal-box .x,.modal-box .ep-x,.modal > .box .x{{background:none!important;border:0!important;color:#000!important}}'
+    + '.modal-box.on-dark .x,.modal-box.on-dark .ep-x{{color:#fff!important}}';
+  var st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st);
+
+  function visible(el) {{ return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }}
+  function overlayOf(box) {{
+    if (box.tagName === 'DIALOG') return box;
+    return box.closest('.modal-overlay, .modal') || box.parentElement;
+  }}
+  function isDark(el) {{
+    var c = el, m;
+    while (c && c.nodeType === 1) {{
+      m = (getComputedStyle(c).backgroundColor || '').match(/rgba?\\(([^)]+)\\)/);
+      if (m) {{ var p = m[1].split(',').map(parseFloat); if (p.length < 4 || p[3] > 0.5) return (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) < 110; }}
+      c = c.parentElement;
+    }}
+    return false;
+  }}
+  function tint(box) {{
+    var d = isDark(box), b = box.querySelector(':scope > .modal-x');
+    box.classList.toggle('on-dark', d);
+    if (b) b.classList.toggle('on-dark', d);
+  }}
+  function addX(box) {{
+    if (box.__mx) return; box.__mx = true;
+    if (!box.querySelector(HAS_X)) {{
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'modal-x'; b.setAttribute('aria-label', 'Κλείσιμο'); b.title = 'Κλείσιμο (Esc)'; b.textContent = '✕';
+      b.addEventListener('click', function (e) {{ e.preventDefault(); e.stopPropagation(); closeBox(box); }});
+      box.insertBefore(b, box.firstChild);
+    }}
+    tint(box);
+  }}
+  function closeBox(box) {{
+    var ov = overlayOf(box);
+    if (box.tagName === 'DIALOG') {{ if (box.close) box.close(); else box.removeAttribute('open'); return; }}
+    if (ov.classList.contains('modal') && ov.classList.contains('on')) ov.classList.remove('on');
+    if (!ov.isConnected || !visible(ov)) return;
+    // 1) υπάρχον κουμπί κλεισίματος του ίδιου του modal
+    var own = box.querySelector('.x, .qx, .ep-x, [data-modal-close]');
+    if (own) {{ own.click(); if (!ov.isConnected || !visible(ov)) return; }}
+    // 2) κλικ στο φόντο (οι περισσότεροι handlers κλείνουν έτσι)
+    ov.dispatchEvent(new MouseEvent('click', {{ bubbles: true, cancelable: true }}));
+    if (!ov.isConnected || !visible(ov)) return;
+    // 3) κουμπί Άκυρο/Κλείσιμο
+    var btns = box.querySelectorAll('button'), re = /^\\s*[✕×x]?\\s*(άκυρο|ακύρωση|κλείσιμο|cancel|close|όχι)\\s*$/i;
+    for (var i = 0; i < btns.length; i++) {{
+      if (re.test(btns[i].textContent) && !btns[i].disabled) {{ btns[i].click(); if (!ov.isConnected || !visible(ov)) return; }}
+    }}
+    // 4) τελευταία λύση
+    if (ov.__mxStatic) ov.style.display = 'none'; else ov.remove();
+  }}
+  function topBox() {{
+    var all = document.querySelectorAll(BOX), best = null;
+    for (var i = 0; i < all.length; i++) {{
+      var b = all[i], ov = overlayOf(b);
+      if (b.tagName === 'DIALOG' ? !b.open : !visible(b)) continue;
+      var z = parseInt(getComputedStyle(ov).zIndex, 10) || 0;
+      if (!best || z >= best.z) best = {{ b: b, z: z }};
+    }}
+    return best && best.b;
+  }}
+  document.addEventListener('keydown', function (e) {{
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (e.defaultPrevented) return;
+    var t = topBox(); if (!t) return;
+    if (t.tagName === 'DIALOG') return; // το native <dialog> κλείνει μόνο του με Esc
+    // αφήνουμε πρώτα τους δικούς τους handlers· αν το modal είναι ακόμα ανοιχτό, το κλείνουμε
+    setTimeout(function () {{ if (t.isConnected && visible(t)) closeBox(t); }}, 0);
+  }});
+
+  function scan(root) {{
+    var list = (root.querySelectorAll ? root.querySelectorAll(BOX) : []);
+    for (var i = 0; i < list.length; i++) addX(list[i]);
+    if (root.matches && root.matches(BOX)) addX(root);
+  }}
+  function init() {{
+    scan(document);
+    document.querySelectorAll(BOX).forEach(function (b) {{ overlayOf(b).__mxStatic = true; }});
+    new MutationObserver(function (muts) {{
+      for (var i = 0; i < muts.length; i++) for (var j = 0; j < muts[i].addedNodes.length; j++) {{
+        var n = muts[i].addedNodes[j]; if (n.nodeType === 1) scan(n);
+      }}
+    }}).observe(document.body, {{ childList: true, subtree: true }});
+    new MutationObserver(function () {{ document.querySelectorAll(BOX).forEach(tint); }})
+      .observe(document.documentElement, {{ attributes: true, attributeFilter: ['data-theme', 'class'] }});
+  }}
+  if (document.body) init(); else document.addEventListener('DOMContentLoaded', init);
+}})();
+
 function showConfirmModal(title, bodyHtml, confirmLabel, onConfirm) {{
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
