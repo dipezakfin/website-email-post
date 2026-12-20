@@ -948,24 +948,46 @@ def send_telegram_notification(text: str, reply_markup: dict | None = None) -> N
         )
 
 
+SITE_PROFILE = {'unit': '', 'tel': ['(+30) 26950 29955'], 'email': 'dipezakfin@sch.gr', 'web': 'dipe.zak.sch.gr',
+                'contact_email': 'dipezakfin@sch.gr'}
+
+
+def _mail_src(config: dict) -> dict:
+    """Ρυθμίσεις για dashboard_mail: τα WEBSITE_POST_EMAIL_* ως Gmail SMTP (ίδια credentials με πριν)."""
+    user = cfg(config, PREFIX + 'EMAIL_USERNAME', '')
+    return {'EMAIL_SENDER_ADDRESS': user, 'EMAIL_SENDER_USERNAME': user,
+            'EMAIL_SENDER_PASSWORD': cfg(config, PREFIX + 'EMAIL_PASSWORD', ''),
+            'EMAIL_OUTGOING_SERVER': 'smtp.gmail.com', 'EMAIL_OUTGOING_SERVER_PORT': '587',
+            'EMAIL_OUTGOING_SERVER_ENABLE_SSL': 'NO', 'EMAIL_OUTGOING_ENABLE_SSL': 'NO', 'EMAIL_REPLY_TO': ''}
+
+
+def _text_to_html(text: str) -> str:
+    """Κείμενο ειδοποίησης → HTML: παράγραφοι, και γραμμή που είναι μόνο σύνδεσμος γίνεται κουμπί «Προβολή»."""
+    import html as _h
+    out = []
+    for line in text.strip().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if re.fullmatch(r'https?://\S+', line):
+            u = _h.escape(line, quote=True)
+            out.append(f'<p style="margin:18px 0;"><a href="{u}" style="display:inline-block;background:#003375;color:#ffffff;'
+                       f'text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;">Προβολή ανάρτησης</a></p>')
+        else:
+            out.append(f'<p style="margin:0 0 8px 0;">{_h.escape(line)}</p>')
+    return ''.join(out)
+
+
 def send_email_notification(config: dict, subject: str, body: str, recipients: list[str]) -> None:
-    import smtplib
-    from email.mime.text import MIMEText
+    import dashboard_mail
 
-    username = cfg(config, PREFIX + 'EMAIL_USERNAME')
-    password = cfg(config, PREFIX + 'EMAIL_PASSWORD')
-    if not username or not password or not recipients:
+    src = _mail_src(config)
+    if not src['EMAIL_SENDER_USERNAME'] or not src['EMAIL_SENDER_PASSWORD'] or not recipients:
         return
-
-    msg = MIMEText(body)
-    msg['Subject'] = subject
-    msg['From'] = username
-    msg['To'] = ', '.join(recipients)
-
-    with smtplib.SMTP('smtp.gmail.com', 587, timeout=20) as server:
-        server.starttls()
-        server.login(username, password)
-        server.sendmail(username, recipients, msg.as_string())
+    ok, err = dashboard_mail.send(src, to=recipients, subject=subject, text=body, html=_text_to_html(body),
+                                  profile=SITE_PROFILE, retry_delays=())
+    if not ok:
+        raise RuntimeError(err)
 
 
 def send_notification(config: dict, logger: RunLogger, subject: str, text: str,
@@ -1025,34 +1047,22 @@ def reply_to_sender(config: dict, logger: RunLogger, original_msg, body_text: st
     if not cfg_bool(config, PREFIX + 'REPLY_TO_SENDER', False):
         return
 
-    import smtplib
-    from email.mime.text import MIMEText
+    import dashboard_mail
 
-    username = cfg(config, PREFIX + 'EMAIL_USERNAME')
-    password = cfg(config, PREFIX + 'EMAIL_PASSWORD')
+    src = _mail_src(config)
     sender_email = parseaddr(original_msg.get('From', ''))[1]
-    if not username or not password or not sender_email:
+    if not src['EMAIL_SENDER_USERNAME'] or not src['EMAIL_SENDER_PASSWORD'] or not sender_email:
         return
 
     original_subject = decode_mime_words(original_msg.get('Subject', ''))
     reply_subject = original_subject if original_subject.lower().startswith('re:') else f'Re: {original_subject}'
-
-    reply = MIMEText(body_text)
-    reply['Subject'] = reply_subject
-    reply['From'] = username
-    reply['To'] = sender_email
     original_message_id = original_msg.get('Message-ID', '')
-    if original_message_id:
-        reply['In-Reply-To'] = original_message_id
-        reply['References'] = original_message_id
+    hdrs = {'In-Reply-To': original_message_id, 'References': original_message_id} if original_message_id else None
 
-    try:
-        with smtplib.SMTP('smtp.gmail.com', 587, timeout=20) as server:
-            server.starttls()
-            server.login(username, password)
-            server.sendmail(username, [sender_email], reply.as_string())
-    except Exception as e:
-        logger.log(f'Απέτυχε αυτόματη απάντηση στον αποστολέα: {e}', 'WARN')
+    ok, err = dashboard_mail.send(src, to=[sender_email], subject=reply_subject, text=body_text, html=_text_to_html(body_text),
+                                  profile=SITE_PROFILE, headers=hdrs, auto=True, retry_delays=())
+    if not ok:
+        logger.log(f'Απέτυχε αυτόματη απάντηση στον αποστολέα: {err}', 'WARN')
 
 
 def process_message(config: dict, raw_email: bytes, logger: RunLogger, dry_run: bool):

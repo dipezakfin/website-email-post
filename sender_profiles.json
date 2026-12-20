@@ -1,0 +1,25 @@
+{
+ "_about": "Προφίλ αποστολέα (τμήμα/υπάλληλος): αλλάζουν ΜΟΝΟ το μπλοκ επικοινωνίας στα έγγραφα PDF και η υπογραφή στα email. Η εφαρμογή διαλέγει προφίλ με SENDER_PROFILE=<κλειδί> στο .env (προεπιλογή: default). Πεδία: unit (τμήμα), tel (λίστα), email, web, address/pdf_phone/pdf_email (μπλοκ επικοινωνίας PDF· αλλιώς της υπηρεσίας), info (Πληροφορίες, PDF: ονοματεπώνυμο υπαλλήλου), dyee_line (προαιρετική γραμμή ΔΥΕΕ, PDF). Ο υπογράφων των εγγράφων ΔΕΝ ορίζεται εδώ: έρχεται από ORG_DIRECTOR_TITLE/ORG_DIRECTOR_NAME του .env.",
+ "default": {
+  "unit": "Οικονομικό Τμήμα",
+  "tel": [
+   "(+30) 26950 29955",
+   "(+30) 26951 80211 (fax)"
+  ],
+  "email": "dipezakfin@sch.gr",
+  "web": "dipe.zak.sch.gr",
+  "contact_email": "dipezakfin@sch.gr",
+  "dyee_line": "[ΔΥΕΕ Ν. ΖΑΚΥΝΘΟΥ, ΚΥΑ ΦΕΚ 4331/Β/17 Αρ. 223858/Β1/30-12-16]"
+ },
+ "personnel-leaves": {
+  "unit": "Τμήμα Προσωπικού - Άδειες",
+  "tel": [
+   "(+30) 26950 45091"
+  ],
+  "email": "gramzak@sch.gr",
+  "web": "dipe.zak.sch.gr",
+  "contact_email": "gramzak@sch.gr",
+  "pdf_phone": "26950-45091",
+  "pdf_email": "gramzak@sch.gr"
+ }
+}

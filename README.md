@@ -39,7 +39,7 @@ Windows server, αφού αυτός δεν μένει πάντα ανοιχτό�
    `WEBSITE_POST_DEFAULT_STATUS`).
    **Ειδοποιήσεις** (αν `WEBSITE_POST_NOTIFY_TELEGRAM=YES` και/ή υπάρχουν
    emails στο `WEBSITE_POST_NOTIFY_EMAIL_ADDRESSES` — Telegram bot / Gmail
-   SMTP με τα ίδια credentials του mailbox, best-effort, ποτέ δεν
+   SMTP (μέσω της κοινής `dashboard_mail.send()`, με το κοινό πλαίσιο ΔΙΠΕ: εθνόσημο, μπλε header, υπογραφή σαιτ, κουμπί «Προβολή ανάρτησης») με τα ίδια credentials του mailbox, best-effort, ποτέ δεν
    μπλοκάρουν την ίδια την επεξεργασία) σε τρεις περιπτώσεις:
    - ✅ Επιτυχής ανάρτηση — τίτλος + **link του άρθρου**
    - ⚠️ Μη εγκεκριμένος αποστολέας προσπάθησε να ποστάρει
