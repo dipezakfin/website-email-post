@@ -180,6 +180,15 @@ COMMON_CSS = r"""
   button.sec:hover { background: var(--sky2); border-color: var(--sky2); }
   button.ms { background: var(--ms); color: #fff; border-color: var(--ms); }
   button.ms:hover { background: var(--ms2); border-color: var(--ms2); }
+  /* επιλογή αρχείου: κουμπί navy + διακεκομμένο πλαίσιο (ποτέ το native γκρι κουμπί του browser) */
+  input[type=file] { box-sizing: border-box; max-width: 100%; min-height: 48px; padding: 4px; border: 1.5px dashed var(--input-border);
+    border-radius: 12px; background: var(--input-bg); color: var(--muted); font-family: inherit; font-size: 14px; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s; }
+  input[type=file]:hover { border-color: var(--accent); background: var(--btn-hover-bg); }
+  input[type=file]::file-selector-button { margin: 0 12px 0 0; min-height: 38px; padding: 0 16px; border: 1px solid var(--navy);
+    border-radius: 9px; background: var(--navy); color: #fff; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background 0.15s; }
+  input[type=file]::file-selector-button:hover { background: var(--navy2); border-color: var(--navy2); }
   button.payroll { background: var(--payroll); color: #fff; border-color: var(--payroll); }
   button.payroll:hover { background: var(--payroll2); border-color: var(--payroll2); }
   button.dias { background: var(--dias); color: #fff; border-color: var(--dias); }
