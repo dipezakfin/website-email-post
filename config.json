@@ -1,5 +1,5 @@
 {
-  "name": "Website Email Post",
+  "name": "Ανάρτηση emails στο σαιτ",
   "tile_icon": "mail",
   "description": "Αναρτά αυτόματα emails ως άρθρα Joomla (κείμενο, εικόνες, συνημμένα, YouTube, tags)",
   "version": "1.0.0",
