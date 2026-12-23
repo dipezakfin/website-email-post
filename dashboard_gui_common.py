@@ -1562,6 +1562,8 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
             if not p.exists():
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('', encoding='utf-8')
+            if p.is_dir():  # φάκελος (π.χ. κουμπί «Άνοιγμα φακέλου» που καλεί edit-file)
+                return jsonify(open_path(p))
             if is_remote_request():  # επεξεργαστής μέσα στη σελίδα (api/fs/text)
                 with _FS_LOCK:
                     _FS_EDIT.add(_fs_key(p.resolve()))
