@@ -533,6 +533,13 @@ function browsePath(inputId, type, filter, onSet) {{
   if (filter) url += '&filter=' + filter;
   fetch(url).then(r => r.json()).then(r => {{
     if (r.error) {{ alert('Το Browse δεν είναι διαθέσιμο: ' + r.error); return; }}
+    if (r.remote) {{
+      dipeRemotePick(type, filter, initial => {{
+        document.getElementById(inputId).value = initial;
+        if (onSet) onSet();
+      }}, document.getElementById(inputId).value);
+      return;
+    }}
     if (r.path) {{
       document.getElementById(inputId).value = r.path;
       if (onSet) onSet();
@@ -676,7 +683,7 @@ window.addEventListener('beforeunload', (e) => {{
 window.addEventListener('pagehide', () => {{
   navigator.sendBeacon('api/shutdown');
 }});
-''' if shutdown_on_close else ''}{EPROTO_JS}"""
+''' if shutdown_on_close else ''}{EPROTO_JS}{REMOTE_FS_JS}"""
 
 
 # ---------------------------------------------------------------------------
@@ -964,6 +971,132 @@ HEADER_ACTIONS_HTML = (
     '</div>'
 )
 
+REMOTE_FS_JS = r'''
+// --- Άνοιγμα φακέλων/αρχείων όταν η εφαρμογή τρέχει στον ΣΕΡΒΕΡ (βλ. open_path() στο Python) ---
+// Η απάντηση api που περιέχει remote_open / remote_edit / remote_url χειρίζεται εδώ, για ΟΛΕΣ τις εφαρμογές.
+(function () {
+  if (window.__dipeRemoteFs) return; window.__dipeRemoteFs = true;
+  function el(tag, props, text) {
+    const e = document.createElement(tag);
+    if (props) Object.keys(props).forEach(k => { if (k === 'style') e.style.cssText = props[k]; else e[k] = props[k]; });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function modal(title, wide) {
+    const ov = el('div', {className: 'modal-overlay'}); ov.style.zIndex = 2100;
+    const box = el('div', {className: 'modal-box'}); box.style.cssText = 'max-width:' + (wide ? '760px' : '560px') + ';width:92%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden';
+    box.appendChild(el('h3', null, title));
+    const body = el('div', {style: 'overflow:auto;flex:1;min-height:80px;margin:8px 0'});
+    const foot = el('div', {style: 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap'});
+    box.appendChild(body); box.appendChild(foot); ov.appendChild(box); document.body.appendChild(ov);
+    const close = () => ov.remove();
+    ov.addEventListener('mousedown', ev => { if (ev.target === ov) close(); });
+    return {body, foot, close, box};
+  }
+  function btn(label, fn, cls) { const b = el('button', {type: 'button', className: cls || ''}, label); b.onclick = fn; return b; }
+  function copyText(t) {
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).catch(() => {}); return; }
+    const ta = el('textarea', {value: t, style: 'position:fixed;left:-999px'}); document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {} ta.remove();
+  }
+  function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B'; }
+  function fmtDate(s) { const d = new Date(s * 1000), p = x => String(x).padStart(2, '0'); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  function download(path) {
+    const a = el('a', {href: 'api/fs/download?path=' + encodeURIComponent(path)}); a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function joinPath(dir, name) { return dir.replace(/[\\/]+$/, '') + '\\' + name; }
+
+  window.dipeRemoteOpen = function (o) {
+    if (o.kind === 'file') { download(o.path); return; }
+    const m = modal('📁 ' + o.name, true);
+    const info = el('div', {style: 'font-size:13px;opacity:.8;margin-bottom:6px;word-break:break-all'});
+    const list = el('div'); m.body.appendChild(info); m.body.appendChild(list);
+    let current = o.path, share = o.share;
+    m.foot.appendChild(btn('Κλείσιμο', m.close));
+    m.foot.insertBefore(btn('Αντιγραφή διαδρομής', () => copyText(share || current)), m.foot.firstChild);
+    m.foot.insertBefore(btn('Λήψη όλων (zip)', () => { location.href = 'api/fs/zip?path=' + encodeURIComponent(current); }, 'primary'), m.foot.firstChild);
+    function load(path) {
+      fetch('api/fs/list?path=' + encodeURIComponent(path)).then(r => r.json()).then(r => {
+        if (!r.ok) { list.textContent = r.error || 'Σφάλμα'; return; }
+        current = r.path; share = r.share || '';
+        info.textContent = 'Ο φάκελος βρίσκεται στον ΣΕΡΒΕΡ: ' + (share || current);
+        list.textContent = '';
+        if (r.parent) { const up = el('div', {style: 'padding:5px 4px;cursor:pointer'}, '⬆ Πάνω'); up.onclick = () => load(r.parent); list.appendChild(up); }
+        if (!r.items.length) list.appendChild(el('div', {style: 'padding:8px 4px;opacity:.7'}, 'Ο φάκελος είναι άδειος.'));
+        r.items.forEach(it => {
+          const row = el('div', {style: 'display:flex;gap:10px;padding:5px 4px;border-top:1px solid var(--line);align-items:center'});
+          const name = el('div', {style: 'flex:1;word-break:break-all;cursor:pointer'}, (it.dir ? '📁 ' : '📄 ') + it.name);
+          name.onclick = () => it.dir ? load(joinPath(r.path, it.name)) : download(joinPath(r.path, it.name));
+          row.appendChild(name);
+          row.appendChild(el('div', {style: 'font-size:13px;opacity:.7;white-space:nowrap'}, it.dir ? '' : fmtSize(it.size) + ' · ' + fmtDate(it.mtime)));
+          if (!it.dir) row.appendChild(btn('Λήψη', () => download(joinPath(r.path, it.name))));
+          list.appendChild(row);
+        });
+      }).catch(e => { list.textContent = 'Σφάλμα: ' + e; });
+    }
+    load(o.path);
+  };
+
+  window.dipeRemoteEdit = function (path) {
+    const m = modal('✎ ' + path.split(/[\\/]/).pop(), true);
+    const ta = el('textarea', {style: 'width:100%;height:50vh;font-family:Consolas,monospace;font-size:13px;box-sizing:border-box'});
+    ta.spellcheck = false; m.body.appendChild(ta);
+    fetch('api/fs/text?path=' + encodeURIComponent(path)).then(r => r.json()).then(r => { if (r.ok) ta.value = r.text; else ta.value = r.error || 'Σφάλμα'; });
+    m.foot.appendChild(btn('Άκυρο', m.close));
+    m.foot.appendChild(btn('Αποθήκευση', () => {
+      fetch('api/fs/text', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: path, text: ta.value})})
+        .then(r => r.json()).then(r => { if (r.ok) m.close(); else alert('Σφάλμα αποθήκευσης: ' + (r.error || '')); });
+    }, 'primary'));
+  };
+
+  // Επιλογέας διαδρομής στον ΣΕΡΒΕΡ: type = folder | file | savefile, filter = excel|pdf|json|image
+  window.dipeRemotePick = function (type, filter, cb, startPath) {
+    const m = modal(type === 'folder' ? 'Επιλογή φακέλου (στον ΣΕΡΒΕΡ)' : 'Επιλογή αρχείου (στον ΣΕΡΒΕΡ)', false);
+    const cur = el('div', {style: 'font-size:13px;opacity:.8;margin-bottom:6px;word-break:break-all'});
+    const list = el('div'); m.body.appendChild(cur); m.body.appendChild(list);
+    const nameIn = type === 'savefile' ? el('input', {type: 'text', placeholder: 'όνομα αρχείου', style: 'flex:1;min-width:160px'}) : null;
+    let here = '';
+    m.foot.appendChild(btn('Άκυρο', m.close));
+    if (nameIn) m.foot.insertBefore(nameIn, m.foot.firstChild);
+    if (type === 'folder' || nameIn) m.foot.appendChild(btn(nameIn ? 'Αποθήκευση εδώ' : 'Επιλογή αυτού του φακέλου', () => {
+      if (!here) return;
+      if (nameIn && !nameIn.value.trim()) return;
+      m.close(); cb(nameIn ? joinPath(here, nameIn.value.trim()) : here);
+    }, 'primary'));
+    function load(path) {
+      fetch('api/fs/browse?type=' + type + '&filter=' + (filter || '') + '&path=' + encodeURIComponent(path || '')).then(r => r.json()).then(r => {
+        if (!r.ok) { if (path) load(''); else list.textContent = r.error || 'Σφάλμα'; return; }
+        here = r.path; cur.textContent = r.path || 'Δίσκοι του ΣΕΡΒΕΡ'; list.textContent = '';
+        if (r.path) { const up = el('div', {style: 'padding:5px 4px;cursor:pointer'}, '⬆ Πάνω'); up.onclick = () => load(r.parent); list.appendChild(up); }
+        r.dirs.forEach(d => { const row = el('div', {style: 'padding:5px 4px;border-top:1px solid var(--line);cursor:pointer'}, '📁 ' + d);
+          row.onclick = () => load(r.path ? joinPath(r.path, d) : d); list.appendChild(row); });
+        r.files.forEach(f => { const row = el('div', {style: 'padding:5px 4px;border-top:1px solid var(--line);cursor:pointer'}, '📄 ' + f);
+          row.onclick = () => { if (nameIn) { nameIn.value = f; return; } m.close(); cb(joinPath(r.path, f)); }; list.appendChild(row); });
+      }).catch(e => { list.textContent = 'Σφάλμα: ' + e; });
+    }
+    let start = (startPath || '').trim();
+    if (type !== 'folder' && /[\\/][^\\/]*\.[^\\/]*$/.test(start)) start = start.replace(/[\\/][^\\/]*$/, '');
+    load(start);
+  };
+
+  const origFetch = window.fetch;
+  window.fetch = function () {
+    const p = origFetch.apply(this, arguments);
+    p.then(r => {
+      if ((r.headers.get('content-type') || '').indexOf('json') < 0) return;
+      r.clone().json().then(j => {
+        if (!j || typeof j !== 'object') return;
+        if (j.remote_open) window.dipeRemoteOpen(j.remote_open);
+        else if (j.remote_edit) window.dipeRemoteEdit(j.remote_edit);
+        else if (j.remote_url) window.open(j.remote_url, '_blank');
+      }).catch(() => {});
+    }).catch(() => {});
+    return p;
+  };
+})();
+'''
+
+
 SCHEDULING_JS = r'''
 const SCHEDULE_TYPE_LABELS = {none: 'Χωρίς', daily: 'Καθημερινά', weekly: 'Εβδομαδιαία', workdays: 'Εργάσιμες', days: 'Συγκεκριμένες μέρες', once: 'Μία φορά'};
 const SCHEDULE_WEEKDAY_LABELS = {monday:'Δευτέρα', tuesday:'Τρίτη', wednesday:'Τετάρτη', thursday:'Πέμπτη', friday:'Παρασκευή', saturday:'Σάββατο', sunday:'Κυριακή'};
@@ -1087,6 +1220,195 @@ function _smSave() {
 '''
 
 
+# ---------------------------------------------------------------------------
+# Άνοιγμα φακέλων/αρχείων όταν οι εφαρμογές τρέχουν στον ΣΕΡΒΕΡ: το os.startfile ανοίγει
+# στην οθόνη του ΣΕΡΒΕΡ, όχι στου χρήστη. Όλα τα «άνοιγμα φακέλου/αρχείου» των εφαρμογών
+# περνούν από το open_path(): τοπικά (localhost) ανοίγει όπως πριν· από άλλο PC επιστρέφει
+# {'remote_open': ...} και το REMOTE_FS_JS ανοίγει λίστα αρχείων με λήψη (api/fs/*).
+# Ασφάλεια: το api/fs/list|download|zip εξυπηρετεί ΜΟΝΟ διαδρομές που μόλις άνοιξε η ίδια
+# η εφαρμογή (μητρώο _FS_DIRS/_FS_FILES), ποτέ αυθαίρετες. Επιλογέας φακέλων (api/fs/browse)
+# και επεξεργασία (api/fs/text) = μόνο διαχειριστής (βλ. _USER_DENIED στο dashboard_auth).
+# Προαιρετικό .env: DASHBOARD_SHARE_MAP=D:\Exports=\\DIPEZAKSERVER\Exports;... (εμφάνιση διαδρομής δικτύου).
+# ---------------------------------------------------------------------------
+_FS_LOCK = threading.Lock()
+_FS_DIRS: set = set()
+_FS_FILES: set = set()
+_FS_EDIT: set = set()
+
+
+def _fs_key(p: Path) -> str:
+    return os.path.normcase(str(p))
+
+
+def is_remote_request(trust_header: bool = True) -> bool:
+    """True όταν ο χρήστης δεν κάθεται στον ίδιο τον ΣΕΡΒΕΡ (η εφαρμογή τον βλέπει μέσα από το dashboard)."""
+    try:
+        flag = request.headers.get('X-Dipe-Remote') if trust_header else None
+        if flag in ('0', '1'):
+            return flag == '1'
+        host = (request.host or '').rsplit(':', 1)[0].strip('[]').lower()
+    except RuntimeError:  # εκτός request
+        return False
+    return host not in ('localhost', '127.0.0.1', '::1')
+
+
+def _fs_resolve(raw) -> Path | None:
+    try:
+        return Path(str(raw or '')).resolve()
+    except (OSError, ValueError):
+        return None
+
+
+def _fs_allowed(p: Path | None, kind: str = 'any') -> bool:
+    if p is None:
+        return False
+    with _FS_LOCK:
+        dirs, files = list(_FS_DIRS), set(_FS_FILES)
+    if _fs_key(p) in files and kind != 'dir':
+        return True
+    return any(p == Path(d) or Path(d) in p.parents for d in dirs)
+
+
+def _fs_share_path(p: Path) -> str:
+    for item in (os.environ.get('DASHBOARD_SHARE_MAP') or '').split(';'):
+        if '=' not in item:
+            continue
+        local, unc = (x.strip() for x in item.split('=', 1))
+        try:
+            rel = p.relative_to(Path(local))
+        except ValueError:
+            continue
+        return str(Path(unc) / rel) if str(rel) != '.' else unc
+    return ''
+
+
+def _nudge_foreground_window() -> None:
+    try:
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+    except Exception:
+        pass
+
+
+def open_path(path) -> dict:
+    """Ανοίγει φάκελο/αρχείο για τον χρήστη που έκανε το τρέχον αίτημα (καλείται μέσα σε route).
+    Επιστρέφει dict για jsonify: {'ok': True} τοπικά, {'ok': True, 'remote_open': {...}} από άλλο PC."""
+    p = Path(str(path))
+    if not is_remote_request():
+        _nudge_foreground_window()
+        os.startfile(str(p))  # noqa: S606 — τοπική εφαρμογή
+        return {'ok': True}
+    rp = _fs_resolve(p)
+    if rp is None or not rp.exists():
+        return {'ok': False, 'error': f'Δεν βρέθηκε: {p}'}
+    kind = 'dir' if rp.is_dir() else 'file'
+    with _FS_LOCK:
+        (_FS_DIRS if kind == 'dir' else _FS_FILES).add(str(rp) if kind == 'dir' else _fs_key(rp))
+    return {'ok': True, 'remote_open': {'path': str(rp), 'kind': kind, 'name': rp.name or str(rp),
+                                        'share': _fs_share_path(rp)}}
+
+
+def _fs_register_routes(flask_app) -> None:
+    from flask import send_file
+
+    def _err(msg, code=400):
+        return jsonify({'ok': False, 'error': msg}), code
+
+    @flask_app.route('/api/fs/list')
+    def _fs_list():
+        p = _fs_resolve(request.args.get('path'))
+        if not _fs_allowed(p, 'dir') or not p.is_dir():
+            return _err('Δεν επιτρέπεται ή δεν υπάρχει ο φάκελος.', 403)
+        rows = []
+        try:
+            for e in os.scandir(p):
+                try:
+                    st = e.stat()
+                    rows.append({'name': e.name, 'dir': e.is_dir(), 'size': 0 if e.is_dir() else st.st_size,
+                                 'mtime': int(st.st_mtime)})
+                except OSError:
+                    continue
+        except OSError as ex:
+            return _err(str(ex), 500)
+        rows.sort(key=lambda r: (not r['dir'], -r['mtime'] if not r['dir'] else 0, r['name'].lower()))
+        with _FS_LOCK:
+            root = next((Path(d) for d in _FS_DIRS if p == Path(d) or Path(d) in p.parents), None)
+        parent = str(p.parent) if root is not None and p != root else ''
+        return jsonify({'ok': True, 'path': str(p), 'parent': parent, 'share': _fs_share_path(p), 'items': rows})
+
+    @flask_app.route('/api/fs/download')
+    def _fs_download():
+        p = _fs_resolve(request.args.get('path'))
+        if not _fs_allowed(p) or not p.is_file():
+            return _err('Δεν επιτρέπεται ή δεν υπάρχει το αρχείο.', 403)
+        return send_file(str(p), as_attachment=True, download_name=p.name)
+
+    @flask_app.route('/api/fs/zip')
+    def _fs_zip():
+        import tempfile
+        import zipfile
+        p = _fs_resolve(request.args.get('path'))
+        if not _fs_allowed(p, 'dir') or not p.is_dir():
+            return _err('Δεν επιτρέπεται ή δεν υπάρχει ο φάκελος.', 403)
+        limit, total = 2 * 1024 ** 3, 0
+        tmp = tempfile.TemporaryFile()
+        with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in p.rglob('*'):
+                if f.is_file():
+                    total += f.stat().st_size
+                    if total > limit:
+                        tmp.close()
+                        return _err('Ο φάκελος είναι πολύ μεγάλος για zip (>2GB)· κατεβάστε τα αρχεία ξεχωριστά.')
+                    z.write(f, f.relative_to(p).as_posix())
+        tmp.seek(0)
+        return send_file(tmp, as_attachment=True, download_name=(p.name or 'folder') + '.zip', mimetype='application/zip')
+
+    @flask_app.route('/api/fs/text', methods=['GET', 'POST'])
+    def _fs_text():
+        body = request.get_json(force=True, silent=True) or {} if request.method == 'POST' else {}
+        p = _fs_resolve(body.get('path') if request.method == 'POST' else request.args.get('path'))
+        with _FS_LOCK:
+            ok = p is not None and _fs_key(p) in _FS_EDIT
+        if not ok:
+            return _err('Δεν επιτρέπεται η επεξεργασία.', 403)
+        try:
+            if request.method == 'GET':
+                return jsonify({'ok': True, 'text': p.read_text(encoding='utf-8-sig', errors='replace')})
+            p.write_text(str(body.get('text') or ''), encoding='utf-8')
+            return jsonify({'ok': True})
+        except OSError as ex:
+            return _err(str(ex), 500)
+
+    @flask_app.route('/api/fs/browse')
+    def _fs_browse():
+        """Επιλογέας διαδρομής στον ΣΕΡΒΕΡ (αντί για το tkinter παράθυρο που δεν το βλέπει κανείς)."""
+        want_files = request.args.get('type', 'folder') != 'folder'
+        exts = {'excel': ('.xlsx', '.xlsm', '.xls', '.csv'), 'pdf': ('.pdf',), 'json': ('.json',),
+                'image': ('.png', '.jpg', '.jpeg', '.gif', '.bmp')}.get(request.args.get('filter', ''))
+        raw = (request.args.get('path') or '').strip()
+        if not raw:
+            drives = [f'{c}:\\' for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' if os.path.exists(f'{c}:\\')]
+            return jsonify({'ok': True, 'path': '', 'parent': '', 'dirs': drives, 'files': []})
+        p = _fs_resolve(raw)
+        if p is None or not p.is_dir():
+            return _err('Δεν υπάρχει ο φάκελος.', 404)
+        dirs, files = [], []
+        try:
+            for e in os.scandir(p):
+                try:
+                    if e.is_dir():
+                        dirs.append(e.name)
+                    elif want_files and (exts is None or e.name.lower().endswith(exts)):
+                        files.append(e.name)
+                except OSError:
+                    continue
+        except OSError as ex:
+            return _err(str(ex), 403)
+        parent = str(p.parent) if p.parent != p else ''
+        return jsonify({'ok': True, 'path': str(p), 'parent': parent, 'dirs': sorted(dirs, key=str.lower),
+                        'files': sorted(files, key=str.lower)})
+
+
 def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
                            shutdown_grace_seconds: float = 1.5,
                            max_graceful_wait_seconds: int = 3600) -> None:
@@ -1104,6 +1426,7 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
     lock = threading.Lock()
     scheduler = AppScheduler(app_dir)
     install_header_title(flask_app, app_dir)
+    _fs_register_routes(flask_app)
 
     @flask_app.route('/api/schedule', methods=['GET', 'POST'])
     def _schedule():
@@ -1207,6 +1530,8 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
             'image': [('Εικόνες', '*.png *.jpg *.jpeg *.gif *.bmp'), ('Όλα τα αρχεία', '*.*')],
         }
         filetypes = filetypes_by_key.get(browse_filter, [('Όλα τα αρχεία', '*.*')])
+        if is_remote_request():  # ο χρήστης είναι σε άλλο PC: επιλογέας μέσα στη σελίδα (api/fs/browse)
+            return jsonify({'path': '', 'remote': True})
         try:
             import tkinter as tk
             from tkinter import filedialog
@@ -1237,6 +1562,10 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
             if not p.exists():
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('', encoding='utf-8')
+            if is_remote_request():  # επεξεργαστής μέσα στη σελίδα (api/fs/text)
+                with _FS_LOCK:
+                    _FS_EDIT.add(_fs_key(p.resolve()))
+                return jsonify({'ok': True, 'remote_edit': str(p.resolve())})
             os.startfile(str(p))
             return jsonify({'ok': True})
         except Exception as e:
@@ -1250,6 +1579,8 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
             return jsonify({'ok': False, 'error': 'Δεν έχει οριστεί διεύθυνση URL'}), 400
         if not re.match(r'^https?://', url, re.IGNORECASE):
             url = 'https://' + url
+        if is_remote_request():  # ανοίγει στον browser του χρήστη (REMOTE_FS_JS)
+            return jsonify({'ok': True, 'remote_url': url})
         try:
             import webbrowser
             webbrowser.open(url)
