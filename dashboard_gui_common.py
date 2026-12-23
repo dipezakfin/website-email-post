@@ -1015,7 +1015,24 @@ REMOTE_FS_JS = r'''
     m.foot.appendChild(btn('Κλείσιμο', m.close));
     m.foot.insertBefore(btn('Αντιγραφή διαδρομής', () => copyText(share || current)), m.foot.firstChild);
     m.foot.insertBefore(btn('Λήψη όλων (zip)', () => { location.href = 'api/fs/zip?path=' + encodeURIComponent(current); }, 'primary'), m.foot.firstChild);
+    const checks = [];
+    const delBtn = btn('Διαγραφή επιλεγμένων', () => {
+      const sel = checks.filter(c => c.cb.checked).map(c => c.path);
+      if (!sel.length) { msg.textContent = 'Επιλέξτε πρώτα αρχεία.'; return; }
+      if (!delBtn.dataset.sure) {
+        delBtn.dataset.sure = '1'; delBtn.textContent = 'Σίγουρα; Διαγραφή ' + sel.length + ' (οριστική)';
+        return;
+      }
+      delBtn.disabled = true;
+      fetch('api/fs/delete', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paths: sel})})
+        .then(r => r.json()).then(r => { msg.textContent = r.ok ? 'Διαγράφηκαν: ' + r.deleted : (r.error || 'Σφάλμα'); load(current); })
+        .catch(e => { msg.textContent = 'Σφάλμα: ' + e; load(current); });
+    });
+    const msg = el('div', {style: 'font-size:13px;margin-top:6px;color:var(--bad,#c0392b)'});
+    m.body.appendChild(msg);
+    m.foot.insertBefore(delBtn, m.foot.firstChild);
     function load(path) {
+      checks.length = 0; delBtn.disabled = false; delBtn.dataset.sure = ''; delBtn.textContent = 'Διαγραφή επιλεγμένων';
       fetch('api/fs/list?path=' + encodeURIComponent(path)).then(r => r.json()).then(r => {
         if (!r.ok) { list.textContent = r.error || 'Σφάλμα'; return; }
         current = r.path; share = r.share || '';
@@ -1027,6 +1044,9 @@ REMOTE_FS_JS = r'''
           const row = el('div', {style: 'display:flex;gap:10px;padding:5px 4px;border-top:1px solid var(--line);align-items:center'});
           const name = el('div', {style: 'flex:1;word-break:break-all;cursor:pointer'}, (it.dir ? '📁 ' : '📄 ') + it.name);
           name.onclick = () => it.dir ? load(joinPath(r.path, it.name)) : download(joinPath(r.path, it.name));
+          const cb = el('input', {type: 'checkbox'}); checks.push({cb: cb, path: joinPath(r.path, it.name)});
+          cb.onchange = () => { delBtn.dataset.sure = ''; delBtn.textContent = 'Διαγραφή επιλεγμένων'; };
+          row.appendChild(cb);
           row.appendChild(name);
           row.appendChild(el('div', {style: 'font-size:13px;opacity:.7;white-space:nowrap'}, it.dir ? '' : fmtSize(it.size) + ' · ' + fmtDate(it.mtime)));
           if (!it.dir) row.appendChild(btn('Λήψη', () => download(joinPath(r.path, it.name))));
@@ -1362,6 +1382,26 @@ def _fs_register_routes(flask_app) -> None:
                     z.write(f, f.relative_to(p).as_posix())
         tmp.seek(0)
         return send_file(tmp, as_attachment=True, download_name=(p.name or 'folder') + '.zip', mimetype='application/zip')
+
+    @flask_app.route('/api/fs/delete', methods=['POST'])
+    def _fs_delete():
+        import shutil
+        body = request.get_json(force=True, silent=True) or {}
+        done, errors = 0, []
+        for raw in (body.get('paths') or [])[:500]:
+            p = _fs_resolve(raw)
+            with _FS_LOCK:
+                roots = [Path(d) for d in _FS_DIRS]
+            # μόνο ΜΕΣΑ σε φάκελο που άνοιξε η εφαρμογή· ποτέ ο ίδιος ο φάκελος-ρίζα
+            if p is None or not any(r in p.parents for r in roots):
+                errors.append(f'Δεν επιτρέπεται: {raw}')
+                continue
+            try:
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+                done += 1
+            except OSError as ex:
+                errors.append(f'{p.name}: {ex}')
+        return jsonify({'ok': not errors, 'deleted': done, 'error': '; '.join(errors)})
 
     @flask_app.route('/api/fs/text', methods=['GET', 'POST'])
     def _fs_text():
