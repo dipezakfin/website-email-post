@@ -1103,6 +1103,7 @@ def register_common_routes(flask_app, app_dir: Path, any_job_active=None,
     state = {'shutdown_timer': None}
     lock = threading.Lock()
     scheduler = AppScheduler(app_dir)
+    install_header_title(flask_app, app_dir)
 
     @flask_app.route('/api/schedule', methods=['GET', 'POST'])
     def _schedule():
@@ -1377,19 +1378,54 @@ def app_display_name(app_dir: Path) -> str:
 
 
 def app_subtitle(app_dir: Path, limit: int = 110) -> str:
-    """Υπότιτλος του header (<small> μέσα στο <h1>): η περιγραφή του tile (config.json 'description'),
-    κομμένη σε όριο λέξης. Άδειο αν δεν υπάρχει περιγραφή."""
+    """Υπότιτλος του header (<small> μέσα στο <h1>): ίδιος με του tile στο κεντρικό
+    dashboard — το αναγνωριστικό (όνομα φακέλου) της εφαρμογής· στο tooltip η περιγραφή."""
+    import html as _html
+    import json
+    tip = ''
     try:
-        import html as _html
-        import json
         text = (json.loads((app_dir / 'config.json').read_text(encoding='utf-8')).get('description') or '').strip()
-        if not text:
-            return ''
-        text = ' '.join(text.split())
-        short = text if len(text) <= limit else text[:limit].rsplit(' ', 1)[0].rstrip(' ,;:.') + '…'
-        return f'<small title="{_html.escape(text, quote=True)}">{_html.escape(short)}</small>'
+        tip = _html.escape(' '.join(text.split()), quote=True)
     except Exception:
-        return ''
+        pass
+    return f'<small title="{tip}">{_html.escape(app_dir.name)}</small>' if tip else f'<small>{_html.escape(app_dir.name)}</small>'
+
+
+_HEADER_H1_RE = re.compile(r'(<h1(?:\s[^>]*)?>)(.*?)(</h1>)', re.S)
+
+
+def _is_main_gui(app_dir: Path) -> bool:
+    """True όταν το script που τρέχει είναι το κύριο GUI της εφαρμογής (config.json 'gui_script')·
+    τα βοηθητικά GUI (π.χ. τα βήματα του dias-import) κρατούν τον δικό τους τίτλο."""
+    try:
+        import json
+        gui = json.loads((app_dir / 'config.json').read_text(encoding='utf-8')).get('gui_script')
+        return bool(gui) and Path(sys.argv[0]).name == gui
+    except Exception:
+        return False
+
+
+def install_header_title(flask_app, app_dir: Path) -> None:
+    """Σε κάθε HTML σελίδα του κύριου GUI αντικαθιστά το περιεχόμενο του πρώτου <h1> με
+    τον τίτλο και υπότιτλο του tile (config.json 'name' + όνομα φακέλου), ώστε μέσα στην
+    εφαρμογή να φαίνονται ΠΑΝΤΑ τα ίδια με το κεντρικό dashboard, ανεξάρτητα από ό,τι
+    έχει γράψει η εφαρμογή στο header της."""
+    if not _is_main_gui(app_dir):
+        return
+    import html as _html
+    head = _html.escape(app_display_name(app_dir)) + app_subtitle(app_dir)
+
+    @flask_app.after_request
+    def _header_title(resp):
+        try:
+            if resp.mimetype == 'text/html' and not resp.direct_passthrough and resp.status_code == 200:
+                body = resp.get_data(as_text=True)
+                new = _HEADER_H1_RE.sub(lambda m: m.group(1) + head + m.group(3), body, count=1)
+                if new != body:
+                    resp.set_data(new)
+        except Exception:
+            pass
+        return resp
 
 
 def find_readme_path(app_dir: Path) -> Path | None:
