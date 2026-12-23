@@ -54,6 +54,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
 from pathlib import Path
 
@@ -2080,7 +2081,11 @@ class JobManager:
                 if log_file and app_dir and isinstance(result, dict) and isinstance(result.get('exit_code'), int):
                     log_final_status(logger, result['exit_code'])
             except Exception as e:
-                logger.log(f'Απρόσμενο σφάλμα: {e}', 'ERROR')
+                tb = traceback.extract_tb(e.__traceback__)
+                where = f' [{tb[-1].filename.split(chr(92))[-1].split("/")[-1]}:{tb[-1].lineno} {tb[-1].name}]' if tb else ''
+                logger.log(f'Απρόσμενο σφάλμα: {type(e).__name__}: {e}{where}', 'ERROR')
+                for line in traceback.format_exc().rstrip().splitlines():
+                    logger.log(line, 'ERROR')
                 job['status'] = 'error'
                 if log_file and app_dir:
                     log_final_status(logger, 1)
