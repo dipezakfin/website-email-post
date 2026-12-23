@@ -143,6 +143,10 @@ COMMON_CSS = r"""
     width: 320px; max-width: 100%; min-height: var(--field-h); padding: 9px 12px; margin: 3px 0; border: 1px solid var(--input-border);
     background: var(--input-bg); color: var(--input-fg);
     border-radius: 10px; font-family: inherit; font-size: var(--field-fs); transition: border-color 0.15s; }
+  input[type=time]:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { width: 112px; }
+  input[type=date]:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { width: 150px; }
+  input[type=datetime-local]:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { width: 210px; }
+  input[type=month]:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), input[type=week]:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { width: 170px; }
   input:not([type=checkbox]):focus, select:focus, textarea:focus {
     outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
   input:disabled, select:disabled, textarea:disabled { opacity: .55; }
