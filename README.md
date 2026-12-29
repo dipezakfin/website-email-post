@@ -365,6 +365,8 @@ python website-email-post.py --dry-run   # δοκιμή, χωρίς πραγμα
   να κάνει commit/push στο ίδιο το workflow αρχείο). Για αλλαγή,
   επεξεργάσου απευθείας τη γραμμή `cron:` σε κάθε workflow αρχείο.
 
+- **Κοινές βιβλιοθήκες**: τα workflows κατεβάζουν τα ιδιωτικά `dashboard` και `apps-shared` με το secret `SHARED_LIBS_TOKEN` (fine-grained, Contents: Read-only, χωρίς λήξη). Δεν αντιγράφονται εδώ, γιατί αυτό το repo είναι δημόσιο.
+
 ### Αξιόπιστο 5λεπτο interval: εξωτερικό trigger (cron-job.org)
 
 Αντί να βασιζόμαστε στο (αναξιόπιστο) `schedule:` trigger, ένα δωρεάν
