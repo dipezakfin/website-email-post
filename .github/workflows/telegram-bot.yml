@@ -12,8 +12,23 @@ concurrency:
 jobs:
   telegram-bot:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/_platform:${{ github.workspace }}/_libs
     steps:
       - uses: actions/checkout@v4
+
+      # Κοινές βιβλιοθήκες: ζουν μόνο στα ιδιωτικά repos, ΔΕΝ αντιγράφονται εδώ (το repo είναι δημόσιο)
+      - uses: actions/checkout@v4
+        with:
+          repository: dipezakfin/apps-platform
+          token: ${{ secrets.SHARED_LIBS_TOKEN }}
+          path: _platform
+
+      - uses: actions/checkout@v4
+        with:
+          repository: dipezakfin/apps-shared
+          token: ${{ secrets.SHARED_LIBS_TOKEN }}
+          path: _libs
 
       - uses: actions/setup-python@v5
         with:
