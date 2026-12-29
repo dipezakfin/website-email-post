@@ -20,7 +20,7 @@ jobs:
       # Κοινές βιβλιοθήκες: ζουν μόνο στα ιδιωτικά repos, ΔΕΝ αντιγράφονται εδώ (το repo είναι δημόσιο)
       - uses: actions/checkout@v4
         with:
-          repository: dipezakfin/apps-platform
+          repository: dipezakfin/dashboard
           token: ${{ secrets.SHARED_LIBS_TOKEN }}
           path: _platform
 
